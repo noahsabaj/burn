@@ -23,8 +23,11 @@ pub(super) fn candidates(predictor: Predictor, groups: MatmulAutotuneGroups) -> 
     let hw = predictor.hardware().clone();
     let mut autotune = candidate_list();
     let microkernel = autotune.group("microkernel", groups.many_rows);
-    autotune
-        .bounded(roofline::many_rows)
+    let mut bounded = autotune.bounded(roofline::many_rows);
+    if super::super::metal4_mpp::is_metal_hardware(&hw) {
+        bounded = bounded.candidate(&microkernel, super::super::metal4_mpp::tunable());
+    }
+    bounded
         .identified(
             &microkernel,
             MatmulTuneCandidate::list(CubeStagedMatmulRoutine, &predictor),

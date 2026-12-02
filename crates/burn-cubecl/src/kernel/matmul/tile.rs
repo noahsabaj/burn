@@ -19,7 +19,7 @@ use cubecl::tile::{Dimension, launch::Decline};
 use cubek::matmul::{
     definition::MatmulSetupError,
     kernels::{
-        MatmulOpStrategy,
+        MatmulKernelHeuristic, MatmulOpStrategy,
         plan::{FrameworkDequantize, MatmulCall, MatmulCallInput},
         select::{
             problem::{MatmulProblem, OperandKind},
@@ -31,7 +31,7 @@ use cubek::matmul::{
 use cubek::std::{
     Hardware,
     matmul_dimensions::{K, M, N},
-    plan::Plan,
+    plan::{InOrder, Plan},
 };
 use std::sync::Arc;
 
@@ -66,7 +66,14 @@ pub(crate) fn launch(
         (&rhs.meta, rhs.tensor.kind()),
     )?;
     let measured = |autotune| MatmulAutotuneGroups::default().fastest(autotune);
-    let plan = select(strategy, &problem, &hw, &measured).map_err(invalid)?;
+    let mut plan = select(strategy, &problem, &hw, &measured).map_err(invalid)?;
+    if matches!(strategy, MatmulOpStrategy::Heuristic(MatmulKernelHeuristic::Tile))
+        && super::metal4_mpp::is_metal_hardware(&hw)
+        && lhs.tensor.kind() == OperandKind::Float
+        && rhs.tensor.kind() == OperandKind::Float
+    {
+        plan = Box::new(InOrder::new(vec![super::metal4_mpp::plan(), plan]));
+    }
     let call = MatmulCall {
         hw,
         client,

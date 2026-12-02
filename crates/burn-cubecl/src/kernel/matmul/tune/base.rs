@@ -44,7 +44,7 @@ impl MatmulAutotuneGroups {
 
 /// What a candidate of every autotune is identified by: a routine by its setting, which something
 /// other than the tuner can launch again ([`fastest_routine`]), every other by its name.
-pub(super) type RoutineIdentity = CandidateIdentity<MatmulRoutineSettings>;
+pub(in crate::kernel::matmul) type RoutineIdentity = CandidateIdentity<MatmulRoutineSettings>;
 
 /// Any autotune's candidates.
 pub(super) type MatmulTunables =
@@ -56,7 +56,7 @@ pub(super) type CandidateList = Autotune<MatmulTuneKey, MatmulCall, MatmulProduc
 /// What an autotune's candidate hands back: the product, and the client it lives on, which the
 /// autotune checks read two candidates' products through.
 #[derive(Clone)]
-pub(super) struct MatmulProduct {
+pub(in crate::kernel::matmul) struct MatmulProduct {
     /// Read only by the autotune checks.
     #[cfg_attr(not(feature = "autotune-checks"), allow(dead_code))]
     pub client: Client,
