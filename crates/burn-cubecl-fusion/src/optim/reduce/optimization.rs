@@ -21,9 +21,10 @@ use burn_backend::cubecl::dtype_to_storage_type;
 use burn_fusion::stream::Context;
 use burn_ir::ReduceDimOpIr;
 use cubecl::{
-    bytes::Bytes,
     client::Client,
+    ir::{ElemType, UIntKind},
     prelude::TensorBinding,
+    std::tensor::TensorHandle,
     tile::{Geometry, launch::Decline},
 };
 use cubek::microkernel::reduce::ReduceOperation;
@@ -434,10 +435,17 @@ fn reduce_workspace(
     // A runtime may refuse an empty allocation: every buffer holds at least one counter.
     let at_least_one = |bytes: u64| (bytes as usize).max(size_of::<u32>());
     let counters = at_least_one(bytes.arrivals_bytes) / size_of::<u32>();
+    // Initialize arrival counters strictly on-device (never host `client.create`) so fused
+    // reductions neither force a synchronous Metal `queue().drain()` nor break ICB graph capture.
+    let arrivals = if bytes.arrivals_bytes == 0 {
+        client.empty(size_of::<u32>())
+    } else {
+        TensorHandle::zeros(client, [counters], ElemType::UInt(UIntKind::U32)).handle
+    };
     ReduceWorkspace {
         partials: client.empty(at_least_one(bytes.partials_bytes)),
         partial_indices: client.empty(at_least_one(bytes.partial_indices_bytes)),
-        arrivals: client.create(Bytes::from_elems(vec![0u32; counters])),
+        arrivals,
     }
 }
 
